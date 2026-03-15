@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Mô phỏng Thủy Triều - Hệ Nhật Tâm 3D</title>
+    <style>
+        /* Cấu hình cơ bản */
+        body { margin: 0; overflow: hidden; background-color: #000005; font-family: 'Segoe UI', Arial, sans-serif; color: white; }
+        #canvas-container { width: 100vw; height: 100vh; display: block; }
+        
+        /* UI Layer - Lớp giao diện nổi */
+        #ui-layer {
+            position: absolute;
+            top: 10px; left: 10px;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        /* Các bảng thông tin (Panel) */
+        .panel {
+            background: rgba(10, 20, 40, 0.85); /* Màu nền tối trong suốt */
+            border: 1px solid #4fc3f7; /* Viền xanh sáng */
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 10px;
+            pointer-events: auto; /* Cho phép bấm chuột vào */
+            max-width: 260px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(4px);
+        }
+
+        h2 { 
+            margin: 0 0 8px 0; 
+            font-size: 15px; 
+            color: #4fc3f7; 
+            text-transform: uppercase; 
+            font-weight: 700; 
+            border-bottom: 1px solid rgba(255,255,255,0.2); 
+            padding-bottom: 4px; 
+        }
+        
+        p { margin: 4px 0; font-size: 13px; color: #eee; }
+        
+        .highlight { color: #ffeb3b; font-weight: bold; font-size: 1.2em; }
+        
+        /* Hộp trạng thái Triều cường/Kém */
+        .status-box { 
+            text-align: center; 
+            padding: 8px; 
+            border-radius: 4px;
+            margin-top: 8px;
+            font-weight: bold;
+            font-size: 14px;
+            text-shadow: 0 1px 2px black;
+            transition: all 0.3s ease;
+        }
+        /* Style cho Triều Cường */
+        .trieu-cuong { 
+            background: linear-gradient(135deg, #ff5252, #b71c1c); 
+            color: white; 
+            border: 1px solid #ff8a80; 
+            box-shadow: 0 0 10px rgba(255, 82, 82, 0.6); 
+            transform: scale(1.05); 
+        }
+        /* Style cho Triều Kém */
+        .trieu-kem { 
+            background: linear-gradient(135deg, #448aff, #1565c0); 
+            color: white; 
+            border: 1px solid #82b1ff; 
+        }
+        /* Style Trung bình */
+        .binh-thuong { 
+            background: rgba(255, 255, 255, 0.1); 
+            color: #aaa; 
+            border: 1px solid #555; 
+        }
+
+        /* Vị trí Chú giải (Góc trên phải) */
+        #legend {
+            position: absolute; top: 10px; right: 10px;
+            text-align: right;
+        }
+        .legend-item { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 5px; font-size: 12px; }
+        .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; box-shadow: 0 0 4px rgba(255,255,255,0.3); }
+        .line-symbol { width: 25px; height: 2px; display: inline-block; }
+        .arrow-symbol { width: 20px; height: 2px; position: relative; display: inline-block; margin-right: 5px;}
+        .arrow-symbol::after { content: ''; position: absolute; right: 0; top: -3px; border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 6px solid currentColor; }
+
+        /* Vị trí Bảng điều khiển (Góc dưới phải) */
+        #controls {
+            position: absolute; bottom: 20px; right: 20px;
+            width: 220px;
+            display: flex; flex-direction: column; gap: 8px;
+        }
+
+        .control-row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+        input[type=range] { flex-grow: 1; cursor: pointer; accent-color: #4fc3f7; }
+        
+        button {
+            background: #0277bd;
+            color: white;
+            border: 1px solid #4fc3f7;
+            padding: 6px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 600;
+            width: 100%;
+            transition: 0.2s;
+        }
+        button:hover { background: #039be5; }
+        button.active { background: #ff9800; border-color: #ffb74d; color: black; }
+
+        /* Hướng dẫn thao tác */
+        #tutorial {
+            position: absolute; bottom: 40px; left: 20px;
+            color: rgba(255,255,255,0.5); font-size: 12px; font-style: italic; pointer-events: none;
+        }
+
+        /* Tên tác giả */
+        #credit {
+            position: absolute; bottom: 15px; left: 20px;
+            color: #4fc3f7; font-size: 11px; font-weight: bold; pointer-events: none;
+            text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+            z-index: 10;
+            letter-spacing: 0.5px;
+        }
+    </style>
+    
+    <!-- Load thư viện Three.js từ nguồn ổn định -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+<body>
+
+    <!-- 1. Bảng Thông Tin (Góc trên trái) -->
+    <div id="ui-layer">
+        <div class="panel">
+            <h2>Lịch Trăng & Thủy Triều</h2>
+            <p>Ngày Âm Lịch: <span id="lunar-day" class="highlight">01</span></p>
+            <p>Pha trăng: <span id="moon-phase">Trăng non (Sóc)</span></p>
+            <div id="tide-status" class="status-box trieu-cuong">TRIỀU CƯỜNG</div>
+            <div style="margin-top: 8px; font-size: 11px; color: #ccc; border-top: 1px dashed #555; padding-top: 5px;">
+                <p>• Triều Cường: Nước dâng cao nhất (Thẳng hàng).</p>
+                <p>• Triều Kém: Nước dâng thấp nhất (Vuông góc).</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Bảng Chú Giải (Góc trên phải) -->
+    <div id="legend" class="panel">
+        <h2>Chú giải</h2>
+        <div class="legend-item">Mặt Trời <span class="dot" style="background: #FFD700; box-shadow: 0 0 8px orange;"></span></div>
+        <div class="legend-item">Trái Đất <span class="dot" style="background: #2196F3;"></span></div>
+        <div class="legend-item">Mặt Trăng <span class="dot" style="background: #cfd8dc;"></span></div>
+        <div class="legend-item">Thủy triều <span class="dot" style="background: rgba(0, 229, 255, 0.4); border: 1px solid rgba(255,255,255,0.5);"></span></div>
+        <div class="legend-item">Lực hút MT <span class="arrow-symbol" style="background: #FFD700; color: #FFD700;"></span></div>
+        <div class="legend-item">Lực hút Trăng <span class="arrow-symbol" style="background: #FFFFFF; color: #FFFFFF;"></span></div>
+        <div class="legend-item">Trục TĐ <span class="line-symbol" style="background: #FFFFFF; height: 1px;"></span></div>
+        <div class="legend-item">Quỹ đạo Đất <span class="line-symbol" style="background: #FFD700;"></span></div>
+        <div class="legend-item">Quỹ đạo Trăng <span class="line-symbol" style="background: #FFFFFF;"></span></div>
+    </div>
+
+    <!-- 3. Bảng Điều Khiển (Góc dưới phải) -->
+    <div id="controls" class="panel">
+        <div class="control-row">
+            <label>Tốc độ:</label>
+            <input type="range" id="speed-slider" min="0" max="2" step="0.1" value="0.5">
+        </div>
+        <div class="control-row">
+            <button onclick="togglePause()" id="pause-btn">⏯️ Tạm Dừng / Tiếp Tục</button>
+        </div>
+        <div style="height: 1px; background: rgba(255,255,255,0.2); margin: 4px 0;"></div>
+        <div class="control-row" style="flex-direction: column; gap: 6px;">
+            <button onclick="changeCameraMode('free')" id="btn-cam-free" class="active">🔭 Quan sát Tự Do (Toàn cảnh)</button>
+            <button onclick="changeCameraMode('follow')" id="btn-cam-follow">🌍 Bám sát Trái Đất (Cận cảnh)</button>
+        </div>
+    </div>
+
+    <div id="tutorial">
+        🖱️ Giữ chuột trái & kéo để xoay không gian 3D • Lăn chuột để Phóng to/Thu nhỏ
+    </div>
+
+    <!-- Thêm dòng chữ thiết kế -->
+    <div id="credit">Thiết kế bởi: GV. Trần Thị Thuyên</div>
+
+    <div id="canvas-container"></div>
+
+    <script>
+        // --- CẤU HÌNH THREE.JS ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        // Sương mù nhẹ tạo chiều sâu vũ trụ
+        scene.fog = new THREE.FogExp2(0x000005, 0.0012); 
+        
+        // Camera
+        const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 8000);
+        camera.position.set(0, 140, 200); // Đặt camera cao để nhìn rõ quỹ đạo
+        
+        // Renderer
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.shadowMap.enabled = true; // Bật đổ bóng
+        container.appendChild(renderer.domElement);
+
+        // OrbitControls (Điều khiển xoay)
+        let controls;
+        if (typeof THREE.OrbitControls === 'function') {
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true; 
+            controls.dampingFactor = 0.05;
+            controls.maxDistance = 500;
+            controls.minDistance = 30;
+        }
+
+        // Ánh sáng
+        const ambientLight = new THREE.AmbientLight(0x404040); // Ánh sáng môi trường
+        scene.add(ambientLight);
+        
+        // Ánh sáng Mặt Trời (Tỏa ra từ tâm)
+        const sunLight = new THREE.PointLight(0xffffff, 2.5, 2000);
+        sunLight.position.set(0, 0, 0);
+        scene.add(sunLight);
+
+        // Texture Loader (Tải ảnh Trái Đất, Mặt Trăng)
+        const textureLoader = new THREE.TextureLoader();
+
+        // --- TẠO CÁC ĐỐI TƯỢNG ---
+        
+        // 1. MẶT TRỜI (Tâm hệ tọa độ)
+        const sunGeo = new THREE.SphereGeometry(14, 64, 64);
+        const sunMat = new THREE.MeshBasicMaterial({ color: 0xFFD700 }); 
+        const sun = new THREE.Mesh(sunGeo, sunMat);
+        
+        // Hào quang Mặt Trời
+        const glowGeo = new THREE.SphereGeometry(16, 64, 64);
+        const glowMat = new THREE.MeshBasicMaterial({ 
+            color: 0xFF8C00, transparent: true, opacity: 0.3, side: THREE.BackSide 
+        });
+        const sunGlow = new THREE.Mesh(glowGeo, glowMat);
+        sun.add(sunGlow);
+        scene.add(sun);
+
+        // 2. HỆ THỐNG TRÁI ĐẤT (Group chứa Trái Đất + Trăng + Nước)
+        // Group này sẽ di chuyển quanh Mặt Trời
+        const earthSystem = new THREE.Group();
+        scene.add(earthSystem);
+
+        // A. CẤU TRÚC NGHIÊNG CỦA TRÁI ĐẤT
+        // Tạo một Group con để xử lý độ nghiêng 23.5 độ
+        const earthTiltGroup = new THREE.Group();
+        earthTiltGroup.rotation.z = -23.5 * Math.PI / 180; // Nghiêng trục cố định sang bên phải
+        earthSystem.add(earthTiltGroup);
+
+        // Trái Đất (Mesh)
+        const earthRadius = 5;
+        const earthGeo = new THREE.SphereGeometry(earthRadius, 64, 64);
+        const earthTexture = textureLoader.load('https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg');
+        const earthMat = new THREE.MeshPhongMaterial({ 
+            map: earthTexture, 
+            color: 0xffffff,
+            specular: 0x333333, 
+            shininess: 10 
+        });
+        const earth = new THREE.Mesh(earthGeo, earthMat);
+        earthTiltGroup.add(earth); // Thêm vào group nghiêng
+
+        // Trục Trái Đất (Cylinder - Cố định trong group nghiêng)
+        const axisGeo = new THREE.CylinderGeometry(0.08, 0.08, 16, 8); // Trục dài hơn đường kính TĐ
+        const axisMat = new THREE.MeshBasicMaterial({ color: 0xFFFFFF, opacity: 0.6, transparent: true });
+        const earthAxis = new THREE.Mesh(axisGeo, axisMat);
+        earthTiltGroup.add(earthAxis); // Thêm vào group nghiêng (cùng cấp với Trái Đất)
+
+        // B. KHỐI NƯỚC THỦY TRIỀU (Hình cầu + Lưới)
+        // Lưu ý: Nước không nghiêng theo trục Trái Đất mà nằm trên mặt phẳng quỹ đạo (gần đúng)
+        const tideGeo = new THREE.SphereGeometry(earthRadius + 0.1, 32, 32); 
+        const tideMat = new THREE.MeshPhongMaterial({
+            color: 0x00E5FF, 
+            transparent: true, 
+            opacity: 0.3, 
+            shininess: 90, 
+            side: THREE.DoubleSide, 
+            depthWrite: false
+        });
+        const tideMesh = new THREE.Mesh(tideGeo, tideMat);
+        
+        // Lớp lưới (Wireframe) để thấy rõ biến dạng
+        const tideWireframeGeo = new THREE.WireframeGeometry(tideGeo);
+        const tideWireframeMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.15 });
+        const tideWireframe = new THREE.LineSegments(tideWireframeGeo, tideWireframeMat);
+        tideMesh.add(tideWireframe); 
+
+        earthSystem.add(tideMesh); // Thêm vào hệ thống chung (không nghiêng theo trục TĐ)
+
+        // C. MẶT TRĂNG
+        const moonDist = 25; // Khoảng cách tới Trái Đất
+        const moonGeo = new THREE.SphereGeometry(1.5, 32, 32);
+        const moonTexture = textureLoader.load('https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/moon_1024.jpg');
+        const moonMat = new THREE.MeshPhongMaterial({ map: moonTexture, color: 0xffffff });
+        const moon = new THREE.Mesh(moonGeo, moonMat);
+        earthSystem.add(moon);
+
+        // --- QUỸ ĐẠO (Đường vẽ) ---
+        
+        // Quỹ đạo Trái Đất quanh Mặt Trời (Màu vàng)
+        const sunOrbitRadius = 100;
+        const earthOrbitCurve = new THREE.EllipseCurve(0, 0, sunOrbitRadius, sunOrbitRadius, 0, 2*Math.PI);
+        const earthOrbitPts = earthOrbitCurve.getPoints(200);
+        const earthOrbitGeo = new THREE.BufferGeometry().setFromPoints(earthOrbitPts);
+        const earthOrbitMat = new THREE.LineBasicMaterial({ color: 0xFFD700, transparent: true, opacity: 0.5, linewidth: 2 });
+        const earthOrbitLine = new THREE.Line(earthOrbitGeo, earthOrbitMat);
+        earthOrbitLine.rotation.x = Math.PI / 2; // Nằm ngang
+        scene.add(earthOrbitLine);
+
+        // Quỹ đạo Mặt Trăng quanh Trái Đất (Màu trắng)
+        const moonOrbitCurve = new THREE.EllipseCurve(0, 0, moonDist, moonDist, 0, 2*Math.PI);
+        const moonOrbitPts = moonOrbitCurve.getPoints(100);
+        const moonOrbitGeo = new THREE.BufferGeometry().setFromPoints(moonOrbitPts);
+        const moonOrbitMat = new THREE.LineBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.4 });
+        const moonOrbitLine = new THREE.Line(moonOrbitGeo, moonOrbitMat);
+        moonOrbitLine.rotation.x = Math.PI / 2;
+        earthSystem.add(moonOrbitLine); // Gắn vào hệ Trái Đất để di chuyển theo
+
+        // Nền sao (Vũ trụ)
+        const starsGeo = new THREE.BufferGeometry();
+        const starsCnt = 4000;
+        const posArray = new Float32Array(starsCnt * 3);
+        for(let i=0; i<starsCnt*3; i++) posArray[i] = (Math.random()-0.5)*2000;
+        starsGeo.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+        const starsMat = new THREE.PointsMaterial({ size: 1.2, color: 0xffffff, transparent: true, opacity: 0.8 });
+        const stars = new THREE.Points(starsGeo, starsMat);
+        scene.add(stars);
+
+        // --- MŨI TÊN CHỈ LỰC HẤP DẪN ---
+        // Màu Vàng: Lực Mặt Trời
+        const forceArrowSun = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 0), 18, 0xFFD700, 4, 3);
+        earthSystem.add(forceArrowSun);
+        // Màu Trắng: Lực Mặt Trăng
+        const forceArrowMoon = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 0), 14, 0xFFFFFF, 4, 3);
+        earthSystem.add(forceArrowMoon);
+
+        // --- LOGIC MÔ PHỎNG ---
+        
+        let state = {
+            earthAngle: 0, // Góc Trái Đất quanh Mặt Trời
+            moonAngle: 0,  // Góc Mặt Trăng quanh Trái Đất
+            speed: 0.5,
+            paused: false,
+            cameraMode: 'free'
+        };
+
+        const ui = {
+            day: document.getElementById('lunar-day'),
+            phase: document.getElementById('moon-phase'),
+            status: document.getElementById('tide-status')
+        };
+
+        function update() {
+            if (!state.paused) {
+                const baseSpeed = 0.05 * state.speed;
+                
+                // QUAN TRỌNG: Chiều quay ngược kim đồng hồ (Góc giảm)
+                state.moonAngle -= baseSpeed;  // Mặt trăng quay quanh Trái đất
+                state.earthAngle -= baseSpeed / 29.5; // Trái đất quay quanh Mặt trời (chậm hơn ~30 lần)
+                
+                // Trái Đất tự quay (rất nhanh so với quỹ đạo)
+                // CHỈ XOAY MESH TRÁI ĐẤT, KHÔNG XOAY GROUP (để trục đứng yên)
+                earth.rotation.y += baseSpeed * 2; 
+            }
+
+            // 1. Cập nhật vị trí
+            // Trái Đất
+            earthSystem.position.x = Math.cos(state.earthAngle) * sunOrbitRadius;
+            earthSystem.position.z = Math.sin(state.earthAngle) * sunOrbitRadius;
+
+            // Mặt Trăng (Quay quanh EarthSystem tại tâm local 0,0,0)
+            moon.position.x = Math.cos(state.moonAngle) * moonDist;
+            moon.position.z = Math.sin(state.moonAngle) * moonDist;
+            moon.lookAt(0,0,0); // Mặt trăng luôn hướng 1 mặt về trái đất
+
+            // 2. Tính toán Vector Lực
+            // Vector hướng về Mặt Trăng
+            const moonDir = new THREE.Vector3(moon.position.x, 0, moon.position.z).normalize();
+            // Vector hướng về Mặt Trời (Ngược lại với vị trí của EarthSystem so với gốc 0,0)
+            const sunDir = new THREE.Vector3(-earthSystem.position.x, 0, -earthSystem.position.z).normalize();
+
+            // Cập nhật hướng mũi tên
+            forceArrowSun.setDirection(sunDir);
+            forceArrowMoon.setDirection(moonDir);
+
+            // 3. XỬ LÝ KHỐI NƯỚC (SỬA LỖI LỆCH PHA)
+            
+            // Thay vì dùng rotation.y, dùng lookAt để TRỤC Z của khối nước luôn nhìn vào Mặt Trăng.
+            // Điều này đảm bảo sự đồng bộ tuyệt đối về hướng.
+            tideMesh.lookAt(moon.position);
+
+            // Tính độ thẳng hàng (Alignment) để xác định Triều Cường/Kém
+            const dot = moonDir.dot(sunDir);
+            const alignment = Math.abs(dot); // 1 = Thẳng hàng, 0 = Vuông góc
+
+            // Scale biến dạng (Dao động lên xuống rõ rệt)
+            // LƯU Ý: Vì dùng lookAt, trục Z của tideMesh đang hướng về Mặt Trăng.
+            // Nên ta cần scale trục Z (chứ không phải X) để tạo độ phình.
+            
+            // Khi Triều Kém (alignment ~ 0): Nước gần như tròn (1.2)
+            // Khi Triều Cường (alignment ~ 1): Nước dãn dài ra (2.2)
+            const minScale = 1.2; 
+            const maxAdd = 1.0; 
+            
+            const bulgeAmount = minScale + (maxAdd * alignment); // Phình to dọc trục Z (hướng trăng)
+            const shrinkAmount = 1.0 - (0.35 * alignment);       // Co lại trục ngang (X, Y)
+
+            // Scale(X, Y, Z). Trục Z là trục chính hướng về Mặt Trăng.
+            tideMesh.scale.set(shrinkAmount, shrinkAmount, bulgeAmount);
+
+            // 4. Cập nhật UI
+            updateUI(moonDir, sunDir, alignment);
+
+            // 5. Camera bám theo
+            if (state.cameraMode === 'follow') {
+                const offset = new THREE.Vector3(0, 50, 70); // Góc nhìn chéo từ trên xuống
+                camera.position.copy(earthSystem.position).add(offset);
+                camera.lookAt(earthSystem.position);
+                if(controls) controls.target.copy(earthSystem.position);
+            }
+
+            if(controls) controls.update();
+            renderer.render(scene, camera);
+            requestAnimationFrame(update);
+        }
+
+        function updateUI(moonVec, sunVec, alignment) {
+            // Tính ngày âm lịch dựa trên góc pha giữa Moon và Sun
+            const angleMoon = Math.atan2(moonVec.z, moonVec.x);
+            const angleSun = Math.atan2(sunVec.z, sunVec.x);
+            
+            let phaseDiff = (angleMoon - angleSun);
+            // Chuẩn hóa về [0, 2PI] để tính ngày
+            while (phaseDiff < 0) phaseDiff += Math.PI * 2;
+            while (phaseDiff > Math.PI * 2) phaseDiff -= Math.PI * 2;
+
+            // 2PI = 29.5 ngày
+            const day = Math.floor((phaseDiff / (Math.PI * 2)) * 29.5) + 1;
+            ui.day.innerText = day < 10 ? '0'+day : day;
+
+            let phaseTxt, statusTxt, statusClass;
+
+            // Logic hiển thị trạng thái khớp với Scale hình ảnh
+            if (alignment > 0.9) { 
+                if (phaseDiff < 1 || phaseDiff > 5.5) phaseTxt = "Sóc (Trăng Non)";
+                else phaseTxt = "Vọng (Trăng Tròn)";
+                
+                statusTxt = "TRIỀU CƯỜNG (Lớn nhất)"; 
+                statusClass = "trieu-cuong"; 
+            }
+            else if (alignment < 0.3) { 
+                phaseTxt = "Trăng Khuyết (Huyền)";
+                statusTxt = "TRIỀU KÉM (Nhỏ nhất)"; 
+                statusClass = "trieu-kem"; 
+            }
+            else { 
+                phaseTxt = "Trăng đang lớn/nhỏ";
+                statusTxt = "TRUNG BÌNH"; 
+                statusClass = "binh-thuong"; 
+            }
+
+            ui.phase.innerText = phaseTxt;
+            ui.status.innerText = statusTxt;
+            ui.status.className = "status-box " + statusClass;
+        }
+
+        // --- SỰ KIỆN NÚT BẤM ---
+        document.getElementById('speed-slider').addEventListener('input', (e) => state.speed = parseFloat(e.target.value));
+        
+        function togglePause() {
+            state.paused = !state.paused;
+            document.getElementById('pause-btn').innerText = state.paused ? "▶️ Tiếp Tục" : "⏸️ Tạm Dừng";
+        }
+
+        function changeCameraMode(mode) {
+            state.cameraMode = mode;
+            document.getElementById('btn-cam-free').className = mode === 'free' ? 'active' : '';
+            document.getElementById('btn-cam-follow').className = mode === 'follow' ? 'active' : '';
+            
+            if (mode === 'free') { 
+                // Reset camera về nhìn toàn cảnh
+                if(controls) controls.target.set(0,0,0);
+                camera.position.set(0, 140, 200);
+            }
+        }
+
+        // Tự động resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Bắt đầu
+        update();
+    </script>
+</body>
+</html>
